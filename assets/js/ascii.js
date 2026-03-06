@@ -627,3 +627,91 @@ function downloadImage() {
 	link.href = canvas.toDataURL(mimeType, quality);
 	link.click();
 }
+
+// --- ASCII TEXT EXPORT ---
+// Generates the ASCII art grid as a plain string (no canvas drawing).
+// Returns a Promise that resolves to the ASCII string, or null if no image is loaded.
+function generateAsciiText() {
+	return new Promise((resolve) => {
+		const fileInput = document.getElementById("imageFile");
+		const imageURL = document.getElementById("imageURL").value;
+		const file = fileInput && fileInput.files && fileInput.files[0];
+
+		function buildAsciiFromImage(img) {
+			const asciiWidth = 70;
+			const aspectRatio = img.height / img.width;
+			const asciiHeight = Math.floor(asciiWidth * aspectRatio * 0.45); // 0.45 corrects for char aspect ratio
+
+			const tempCanvas = document.createElement("canvas");
+			const tempCtx = tempCanvas.getContext("2d");
+			tempCanvas.width = asciiWidth;
+			tempCanvas.height = asciiHeight;
+			tempCtx.drawImage(img, 0, 0, asciiWidth, asciiHeight);
+
+			const imageData = tempCtx.getImageData(0, 0, asciiWidth, asciiHeight);
+			const data = imageData.data;
+
+			let rows = [];
+			for (let y = 0; y < asciiHeight; y++) {
+				let row = "";
+				for (let x = 0; x < asciiWidth; x++) {
+					const offset = (y * asciiWidth + x) * 4;
+					const r = data[offset];
+					const g = data[offset + 1];
+					const b = data[offset + 2];
+					const a = data[offset + 3];
+
+					if (a === 0 || (r > 240 && g > 240 && b > 240)) {
+						row += " ";
+					} else {
+						const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+						const charIndex = Math.floor((luminance / 255) * (asciiChars.length - 1));
+						row += asciiChars.charAt(charIndex);
+					}
+				}
+				rows.push(row);
+			}
+			resolve(rows.join("\n"));
+		}
+
+		if (file) {
+			const reader = new FileReader();
+			reader.onload = function (e) {
+				const img = new Image();
+				img.onload = () => buildAsciiFromImage(img);
+				img.src = e.target.result;
+			};
+			reader.readAsDataURL(file);
+		} else if (imageURL) {
+			const img = new Image();
+			img.crossOrigin = "anonymous";
+			img.onload = () => buildAsciiFromImage(img);
+			img.onerror = () => resolve(null);
+			img.src = imageURL;
+		} else {
+			resolve(null);
+		}
+	});
+}
+
+// Copies the ASCII text to the clipboard and updates the button label briefly.
+async function copyAsciiText() {
+	const btn = document.getElementById("copy-ascii-btn");
+	const ascii = await generateAsciiText();
+	if (!ascii) {
+		alert("Please load an image first to generate ASCII text.");
+		return;
+	}
+	try {
+		await navigator.clipboard.writeText(ascii);
+		if (btn) {
+			const orig = btn.innerText;
+			btn.innerText = "Copied!";
+			setTimeout(() => (btn.innerText = orig), 2000);
+		}
+	} catch (e) {
+		// Fallback: open in a new window so the user can copy manually
+		const win = window.open("", "_blank");
+		win.document.write("<pre style='font-size:10px;line-height:1.1'>" + ascii.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</pre>");
+	}
+}

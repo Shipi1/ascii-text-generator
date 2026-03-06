@@ -22,6 +22,7 @@ This is the source code for my [**ASCII Art Generator with Text**](https://mozar
 
 ### Export Options
 
+- Copy ASCII art to clipboard.
 - Save generated image in JPG format.
 - High quality output (95% compression).
 - Filename with timestamp.
